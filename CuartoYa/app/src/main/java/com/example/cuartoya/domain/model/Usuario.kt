@@ -15,6 +15,7 @@ data class Usuario(
     val fechaRegistro: String = ""
 ) {
     val nombreCompleto: String get() = "$nombre $apellidos".trim()
+    val puedePublicar: Boolean get() = tipoUsuario == TipoUsuario.ARRENDADOR
 }
 
 object TipoUsuario {

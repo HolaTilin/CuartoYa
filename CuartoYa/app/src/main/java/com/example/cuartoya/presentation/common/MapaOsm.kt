@@ -55,9 +55,10 @@ fun MapaOsm(
     val ciclo = LocalLifecycleOwner.current.lifecycle
     val mapa = remember {
         MapView(context).apply {
+            // Usa otra clave de caché para evitar reutilizar las imágenes del bloqueo.
             setTileSource(
                 XYTileSource(
-                    "OpenStreetMap", 0, 19, 256, ".png",
+                    "OpenStreetMap-CuartoYa", 0, 19, 256, ".png",
                     arrayOf("https://tile.openstreetmap.org/"),
                     "© OpenStreetMap contributors"
                 )

@@ -37,7 +37,6 @@ class EditarPerfilViewModel @Inject constructor(
     fun onTelefonoChange(valor: String) = _uiState.update { it.copy(telefono = valor.filter { c -> c.isDigit() || c == '+' }.take(15)) }
     fun onCarreraChange(valor: String) = _uiState.update { it.copy(carrera = valor.take(80)) }
     fun onBiografiaChange(valor: String) = _uiState.update { it.copy(biografia = valor.take(300)) }
-    fun onTipoChange(valor: String) = _uiState.update { it.copy(tipoUsuario = valor) }
 
     fun guardar(onExito: () -> Unit) {
         val actual = getUsuarioActualUseCase() ?: return
@@ -47,7 +46,7 @@ class EditarPerfilViewModel @Inject constructor(
             _uiState.update { it.copy(guardando = true) }
             val usuario = actual.copy(
                 nombre = estado.nombre, apellidos = estado.apellidos, telefono = estado.telefono,
-                carrera = estado.carrera, biografia = estado.biografia, tipoUsuario = estado.tipoUsuario
+                carrera = estado.carrera, biografia = estado.biografia
             )
             actualizarUsuarioUseCase(usuario)
                 .onSuccess {

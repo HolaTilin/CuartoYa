@@ -35,10 +35,10 @@ import com.example.cuartoya.ui.theme.TintaSuave
 import com.example.cuartoya.ui.theme.Verde
 
 @Composable
-fun AppBottomBar(ruta: String?, navegar: (BottomNavItem) -> Unit) {
+fun AppBottomBar(ruta: String?, puedePublicar: Boolean, navegar: (BottomNavItem) -> Unit) {
     Surface(shadowElevation = 6.dp, color = Color.White) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().heightIn(min = 62.dp).padding(horizontal = 3.dp)) {
-            BottomNavItem.entries.forEach { item ->
+            BottomNavItem.entries.filter { puedePublicar || it != BottomNavItem.Publicar }.forEach { item ->
                 val activa = item.seleccionada(ruta)
                 val publicar = item == BottomNavItem.Publicar
                 val tinta = when {

@@ -1,6 +1,10 @@
 package com.example.cuartoya.presentation.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
@@ -23,7 +27,13 @@ import com.example.cuartoya.presentation.screens.registro.RegistroScreen
 import com.example.cuartoya.presentation.screens.visitas.VisitasScreen
 
 @Composable
-fun AppNavigation(navHostController: NavHostController, startDestination: String, modifier: Modifier = Modifier) {
+fun AppNavigation(
+    navHostController: NavHostController,
+    startDestination: String,
+    permitePublicar: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val puedePublicar by rememberUpdatedState(permitePublicar)
     val abrir: (String) -> Unit = { ruta -> navHostController.navigate(ruta) { launchSingleTop = true } }
     val volver: () -> Unit = { navHostController.popBackStack() }
     val irAlInicio: () -> Unit = {
@@ -33,12 +43,15 @@ fun AppNavigation(navHostController: NavHostController, startDestination: String
     }
     val detalle: (String) -> Unit = { abrir(RutasNav.detalle(it)) }
     val conversacion: (String) -> Unit = { abrir(RutasNav.conversacion(it)) }
-    val idOpcional = listOf(navArgument("id") {
-        type = NavType.StringType
-        nullable = true
-        defaultValue = null
-    })
-    val idObligatorio = listOf(navArgument("id") { type = NavType.StringType })
+    val editarPublicacion: (String) -> Unit = { abrir(RutasNav.publicar(it)) }
+    val idOpcional = remember {
+        listOf(navArgument("id") {
+            type = NavType.StringType
+            nullable = true
+            defaultValue = null
+        })
+    }
+    val idObligatorio = remember { listOf(navArgument("id") { type = NavType.StringType }) }
 
     NavHost(navController = navHostController, startDestination = startDestination, modifier = modifier) {
         composable(RutasNav.LOGIN) {
@@ -66,7 +79,7 @@ fun AppNavigation(navHostController: NavHostController, startDestination: String
             DetalleScreen(
                 onMapa = { abrir(RutasNav.mapa(it)) },
                 onConversacion = conversacion,
-                onEditar = { abrir(RutasNav.publicar(it)) },
+                onEditar = editarPublicacion.takeIf { puedePublicar },
                 onVolver = volver
             )
         }
@@ -74,19 +87,27 @@ fun AppNavigation(navHostController: NavHostController, startDestination: String
             FavoritosScreen(onDetalle = detalle, onExplorar = { navHostController.popBackStack(RutasNav.INICIO, false) })
         }
         composable(RutasNav.PUBLICAR, arguments = idOpcional) {
-            FormularioScreen(onExito = {
-                navHostController.navigate(RutasNav.PUBLICACIONES) {
-                    popUpTo(RutasNav.PUBLICAR) { inclusive = true }
-                    launchSingleTop = true
-                }
-            })
+            if (puedePublicar) {
+                FormularioScreen(onExito = {
+                    navHostController.navigate(RutasNav.PUBLICACIONES) {
+                        popUpTo(RutasNav.PUBLICAR) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                })
+            } else {
+                LaunchedEffect(Unit) { irAlInicio() }
+            }
         }
         composable(RutasNav.PUBLICACIONES) {
-            PublicacionesScreen(
-                onNueva = { abrir(RutasNav.publicar()) },
-                onDetalle = detalle,
-                onEditar = { abrir(RutasNav.publicar(it)) }
-            )
+            if (puedePublicar) {
+                PublicacionesScreen(
+                    onNueva = { abrir(RutasNav.publicar()) },
+                    onDetalle = detalle,
+                    onEditar = editarPublicacion
+                )
+            } else {
+                LaunchedEffect(Unit) { irAlInicio() }
+            }
         }
         composable(RutasNav.MENSAJES) {
             MensajesScreen(onConversacion = conversacion, onExplorar = { navHostController.popBackStack(RutasNav.INICIO, false) })

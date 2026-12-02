@@ -10,7 +10,7 @@ class CuartoYaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         Configuration.getInstance().apply {
-            userAgentValue = packageName
+            userAgentValue = "CuartoYa/${BuildConfig.VERSION_NAME} ($packageName)"
             osmdroidBasePath = File(cacheDir, "osmdroid")
             osmdroidTileCache = File(osmdroidBasePath, "tiles")
         }

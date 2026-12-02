@@ -89,7 +89,7 @@ import java.util.Locale
 fun DetalleScreen(
     onMapa: (String) -> Unit,
     onConversacion: (String) -> Unit,
-    onEditar: (String) -> Unit,
+    onEditar: ((String) -> Unit)?,
     onVolver: () -> Unit,
     viewModel: DetalleViewModel = hiltViewModel()
 ) {
@@ -243,7 +243,9 @@ fun DetalleScreen(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (detalleState.esPropia) {
-                    BotonPrincipal("Editar publicación", { onEditar(habitacion.id) }, Modifier.weight(1f), icono = Icons.Outlined.Edit)
+                    if (onEditar != null) {
+                        BotonPrincipal("Editar publicación", { onEditar(habitacion.id) }, Modifier.weight(1f), icono = Icons.Outlined.Edit)
+                    }
                 } else {
                     FavoritoBoton(detalleState.esFavorito, viewModel::alternarFavorito)
                     FilledTonalIconButton({ viewModel.contactar(onConversacion) }, enabled = !detalleState.procesando) {

@@ -78,7 +78,7 @@ fun FormularioScreen(onExito: () -> Unit, viewModel: FormViewModel = hiltViewMod
     Column(Modifier.fillMaxSize().imePadding()) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(15.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Titulo(if (formState.estaEditando) "Editar publicación" else "Publicar cuarto en renta")
-            TextoSecundario("Agrega las fotos, los datos y los servicios que ofrece tu espacio.")
+            TextoSecundario("Completa los datos y marca la ubicación del cuarto. Las fotos son opcionales.")
             Tarjeta {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Subtitulo("Fotos de la habitación", Modifier.weight(1f))
@@ -151,14 +151,17 @@ fun FormularioScreen(onExito: () -> Unit, viewModel: FormViewModel = hiltViewMod
             }
         }
         Surface(color = Color.White, shadowElevation = 4.dp) {
-            BotonPrincipal(
-                when {
-                    formState.guardando -> "Guardando..."
-                    formState.estaEditando -> "Guardar cambios"
-                    else -> "Publicar habitación"
-                },
-                { viewModel.guardar(onExito) }, Modifier.fillMaxWidth().padding(11.dp), formState.valido, Icons.Outlined.Publish
-            )
+            Column(Modifier.fillMaxWidth().padding(11.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                formState.avisoValidacion?.let { TextoSecundario(it) }
+                BotonPrincipal(
+                    when {
+                        formState.guardando -> "Guardando..."
+                        formState.estaEditando -> "Guardar cambios"
+                        else -> "Publicar habitación"
+                    },
+                    { viewModel.guardar(onExito) }, Modifier.fillMaxWidth(), formState.valido, Icons.Outlined.Publish
+                )
+            }
         }
     }
 

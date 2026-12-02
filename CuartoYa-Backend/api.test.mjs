@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { test } from "node:test";
-import { CreateTableCommand, DynamoDBClient, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
+import { CreateTableCommand, DynamoDBClient, PutItemCommand, waitUntilTableExists } from "@aws-sdk/client-dynamodb";
 
 const tablas = [
   "USUARIO", "HABITACION", "IMAGEN_HABITACION", "CARACTERISTICA", "HABITACION_CARACTERISTICA",
@@ -101,12 +101,23 @@ test("flujos de CuartoYa con DynamoDB Local", { skip: !endpoint }, async (t) => 
     cuerpo: { correo: b.correo, password: datos.password }
   });
   assert.equal(sesion.id, b.id);
+  const sesionArrendador = await verificar("POST", "/usuarios/login", 200, {
+    cuerpo: { correo: a.correo, password: datos.password }
+  });
+  assert.equal(sesionArrendador.tipo_usuario, "arrendador");
+  await verificar("POST", "/usuarios/login", 401, { cuerpo: { correo: a.correo, password: "OtraClave123" } });
   await verificar("GET", "/usuarios/" + b.id, 401);
   const publico = await verificar("GET", "/usuarios/" + a.id, 200, { token: b.token });
   assert.ok(!("correo" in publico) && !("telefono" in publico));
   await verificar("PUT", "/usuarios/" + a.id, 403, { token: b.token, cuerpo: { nombre: "Cambio" } });
+  const perfil = await verificar("PUT", "/usuarios/" + b.id, 200, {
+    token: b.token, cuerpo: { nombre: "Nombre actualizado", tipo_usuario: "estudiante" }
+  });
+  assert.equal(perfil.tipo_usuario, "estudiante");
+  await verificar("PUT", "/usuarios/" + b.id, 403, { token: b.token, cuerpo: { tipo_usuario: "arrendador" } });
   await verificar("GET", "/usuarios/" + b.id + "/favoritos", 403, { token: c.token });
   await verificar("POST", "/imagenes", 400, { token: a.token, cuerpo: { imagenBase64: "eA==" } });
+  await verificar("POST", "/imagenes", 400, { token: b.token, cuerpo: { imagenBase64: "eA==" } });
 
   const nueva = {
     titulo: "Cuarto de prueba en San Miguel",
@@ -116,6 +127,7 @@ test("flujos de CuartoYa con DynamoDB Local", { skip: !endpoint }, async (t) => 
     caracteristicas: ["car-wifi"]
   };
   await verificar("POST", "/habitaciones", 401, { cuerpo: nueva });
+  await verificar("POST", "/habitaciones", 403, { token: b.token, cuerpo: nueva });
   await verificar("POST", "/habitaciones", 403, { token: b.token, cuerpo: { ...nueva, id_usuario: a.id } });
   await verificar("POST", "/habitaciones", 400, {
     token: a.token, cuerpo: { ...nueva, ubicacion: "Ciudad de México|19.43,-99.13" }
@@ -125,6 +137,27 @@ test("flujos de CuartoYa con DynamoDB Local", { skip: !endpoint }, async (t) => 
   assert.equal(h.caracteristicas[0].id, "car-wifi");
   const ruta = "/habitaciones/" + h.id;
   await verificar("PUT", ruta, 403, { token: b.token, cuerpo: { precio: 1 } });
+  const idAnterior = "publicacion-anterior";
+  await db.send(new PutItemCommand({
+    TableName: prefijo + "HABITACION",
+    Item: {
+      id: { S: idAnterior },
+      id_usuario: { S: b.id },
+      titulo: { S: nueva.titulo },
+      descripcion: { S: nueva.descripcion },
+      precio: { N: String(nueva.precio) },
+      ubicacion: { S: nueva.ubicacion },
+      estado: { S: "pausada" }
+    }
+  }));
+  const rutaAnterior = "/habitaciones/" + idAnterior;
+  await verificar("GET", rutaAnterior, 200, { token: b.token });
+  await verificar("PUT", rutaAnterior, 403, { token: b.token, cuerpo: { precio: 700 } });
+  await verificar("PATCH", rutaAnterior + "/estado", 403, { token: b.token, cuerpo: { estado: "disponible" } });
+  await verificar("POST", rutaAnterior + "/imagenes", 403, {
+    token: b.token, cuerpo: { url_imagen: "https://example.test/imagen.jpg" }
+  });
+  await verificar("DELETE", rutaAnterior, 403, { token: b.token });
   await verificar("PUT", ruta, 404, { token: a.token, cuerpo: { precio: 750, caracteristicas: ["desconocida"] } });
   assert.equal((await verificar("GET", ruta, 200)).precio, 650);
   assert.equal((await verificar("PUT", ruta, 200, { token: a.token, cuerpo: { precio: 700 } })).precio, 700);

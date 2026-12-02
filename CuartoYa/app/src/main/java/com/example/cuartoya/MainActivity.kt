@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.compose.rememberNavController
 import com.example.cuartoya.data.local.SesionManager
 import com.example.cuartoya.presentation.common.AppScaffold
@@ -54,6 +55,8 @@ class MainActivity : ComponentActivity() {
                     } else {
                         val navHostController = rememberNavController()
                         val inicio = remember { if (sesionManager.getUsuario() != null) RutasNav.INICIO else RutasNav.LOGIN }
+                        val usuario by sesionManager.usuarioActual.collectAsStateWithLifecycle()
+                        val puedePublicar = usuario?.puedePublicar == true
                         LaunchedEffect(navHostController) {
                             sesionManager.sesionInvalidada.collect {
                                 navHostController.navigate(RutasNav.LOGIN) {
@@ -63,9 +66,9 @@ class MainActivity : ComponentActivity() {
                                 eventBus.error("Tu sesión expiró. Vuelve a iniciar sesión.")
                             }
                         }
-                        AppScaffold(navHostController, eventBus, navHostController::irATab) { paddingValues ->
+                        AppScaffold(navHostController, eventBus, puedePublicar, navHostController::irATab) { paddingValues ->
                             AppNavigation(
-                                navHostController, inicio,
+                                navHostController, inicio, puedePublicar,
                                 Modifier.fillMaxSize().padding(paddingValues).consumeWindowInsets(paddingValues)
                             )
                         }

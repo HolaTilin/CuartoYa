@@ -22,7 +22,20 @@ data class FormUiState(
     val mostrarMapa: Boolean = false
 ) {
     val estaEditando: Boolean get() = id != null
-    val valido: Boolean
-        get() = titulo.trim().length >= 4 && descripcion.trim().length >= 10 &&
-            (precio.toDoubleOrNull() ?: 0.0) > 0 && direccion.isNotBlank() && coordenadas != null && !guardando && subiendoFotos == 0
+
+    val avisoValidacion: String?
+        get() {
+            val precioValido = (precio.toDoubleOrNull() ?: 0.0) > 0
+            return when {
+                titulo.trim().length < 4 -> "Escribe un título de al menos 4 caracteres."
+                descripcion.trim().length < 10 -> "Escribe una descripción de al menos 10 caracteres."
+                !precioValido -> "Ingresa un precio mensual mayor que S/ 0."
+                direccion.isBlank() -> "Escribe la dirección del cuarto."
+                coordenadas == null -> "Marca una ubicación en Perú y pulsa Guardar punto."
+                subiendoFotos > 0 -> "Espera a que terminen de subir las fotos."
+                else -> null
+            }
+        }
+
+    val valido: Boolean get() = !guardando && avisoValidacion == null
 }

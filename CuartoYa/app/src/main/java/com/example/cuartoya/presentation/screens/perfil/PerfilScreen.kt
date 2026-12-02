@@ -126,12 +126,16 @@ fun PerfilScreen(
             Subtitulo("Mi actividad")
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 Estadistica(uiState.totalFavoritos, "Favoritos", Icons.Outlined.FavoriteBorder, onFavoritos, Modifier.weight(1f))
-                Estadistica(uiState.totalPublicaciones, "Publicaciones", Icons.Outlined.Home, onPublicaciones, Modifier.weight(1f))
+                if (usuario.puedePublicar) {
+                    Estadistica(uiState.totalPublicaciones, "Publicaciones", Icons.Outlined.Home, onPublicaciones, Modifier.weight(1f))
+                }
                 Estadistica(uiState.totalVisitas, "Visitas", Icons.Outlined.Event, onVisitas, Modifier.weight(1f))
             }
         }
         Tarjeta {
-            FilaPerfil("Mis publicaciones", "Gestiona tus cuartos", Icons.Outlined.Home, onPublicaciones)
+            if (usuario.puedePublicar) {
+                FilaPerfil("Mis publicaciones", "Gestiona tus cuartos", Icons.Outlined.Home, onPublicaciones)
+            }
             FilaPerfil("Visitas", "Solicitudes enviadas y recibidas", Icons.Outlined.Event, onVisitas)
             FilaPerfil("Editar perfil", "Nombre, carrera, teléfono y biografía", Icons.Outlined.ManageAccounts, onEditar)
         }

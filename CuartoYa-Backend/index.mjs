@@ -167,7 +167,7 @@ async function autorizar(cabeceras) {
       !Number.isSafeInteger(payload[1]) || payload[1] <= Math.floor(Date.now() / 1000)) throw error;
   const usuario = await obtener(T.usuario, payload[0]);
   if (!usuario?.correo || usuario.estado !== "activo") throw error;
-  return usuario.id;
+  return usuario;
 }
 
 function titular(actual, esperado) {
@@ -184,7 +184,7 @@ const usuarioPublico = (u) => elegir(u, [
   "id", "nombre", "apellidos", "tipo_usuario", "biografia", "foto_perfil", "verificado"
 ]);
 
-const CAMPOS_USUARIO = ["nombre", "apellidos", "telefono", "tipo_usuario", "carrera", "biografia", "foto_perfil"];
+const CAMPOS_USUARIO = ["nombre", "apellidos", "telefono", "carrera", "biografia", "foto_perfil"];
 const CAMPOS_HABITACION = ["titulo", "descripcion", "precio", "ubicacion", "estado"];
 const ROLES = new Set(["estudiante", "arrendador"]);
 const ESTADOS_HABITACION = new Set(["disponible", "pausada", "ocupada"]);
@@ -686,7 +686,15 @@ async function enrutar({ metodo, partes, q, b, cabeceras, baseUrl }) {
   if (partes.length > 3) throw new ErrorApi(404, "Ruta no encontrada");
   const ruta = metodo + " /" + [recurso, id ? ":id" : null, sub].filter(Boolean).join("/");
   let sesion;
-  const actor = () => sesion ??= autorizar(cabeceras);
+  const usuarioActual = () => sesion ??= autorizar(cabeceras);
+  const actor = async () => (await usuarioActual()).id;
+  const arrendador = async () => {
+    const usuario = await usuarioActual();
+    if (usuario.tipo_usuario !== "arrendador") {
+      throw new ErrorApi(403, "Solo los arrendadores pueden gestionar publicaciones");
+    }
+    return usuario.id;
+  };
 
   switch (ruta) {
     case "GET /":
@@ -703,9 +711,11 @@ async function enrutar({ metodo, partes, q, b, cabeceras, baseUrl }) {
       return respuesta(200, propio ? usuarioPrivado(usuario) : usuarioPublico(usuario));
     }
     case "PUT /usuarios/:id": {
-      titular(await actor(), id);
-      if (b.tipo_usuario !== undefined && !ROLES.has(b.tipo_usuario)) throw new ErrorApi(400, "Tipo de usuario no válido");
-      const actual = await obtenerO404(T.usuario, id, "Usuario");
+      const actual = await usuarioActual();
+      titular(actual.id, id);
+      if (b.tipo_usuario !== undefined && b.tipo_usuario !== (actual.tipo_usuario ?? "estudiante")) {
+        throw new ErrorApi(403, "El tipo de cuenta se elige al registrarse");
+      }
       const usuario = { ...actual, ...elegir(b, CAMPOS_USUARIO) };
       requerir(usuario, ["nombre", "apellidos"]);
       if (usuario.foto_perfil) usuario.foto_perfil = urlHttps(usuario.foto_perfil);
@@ -738,25 +748,25 @@ async function enrutar({ metodo, partes, q, b, cabeceras, baseUrl }) {
       if (q.id_usuario) titular(await actor(), q.id_usuario);
       return listarHabitaciones(q);
     case "POST /habitaciones":
-      return crearHabitacion(conUsuario(b, await actor()));
+      return crearHabitacion(conUsuario(b, await arrendador()));
     case "GET /habitaciones/:id": {
       const [habitacion] = await completarHabitaciones([await habitacionVisible(id, actor)]);
       return respuesta(200, habitacion);
     }
     case "PUT /habitaciones/:id": {
-      const usuario = await actor();
+      const usuario = await arrendador();
       return actualizarHabitacion(await habitacionPropia(id, usuario), conUsuario(b, usuario));
     }
     case "PATCH /habitaciones/:id/estado":
       requerir(b, ["estado"]);
-      return actualizarHabitacion(await habitacionPropia(id, await actor()), { estado: b.estado });
+      return actualizarHabitacion(await habitacionPropia(id, await arrendador()), { estado: b.estado });
     case "DELETE /habitaciones/:id":
-      return eliminarHabitacion(await habitacionPropia(id, await actor()));
+      return eliminarHabitacion(await habitacionPropia(id, await arrendador()));
     case "GET /habitaciones/:id/imagenes":
       await habitacionVisible(id, actor);
       return respuesta(200, lista(await todos(T.imagen, (i) => i.id_habitacion === id)));
     case "POST /habitaciones/:id/imagenes": {
-      const usuario = await actor();
+      const usuario = await arrendador();
       requerir(b, ["url_imagen"]);
       const imagen = { id: nuevoId(), id_habitacion: id, url_imagen: urlHttps(b.url_imagen) };
       await cambiarImagen(id, usuario, { Put: { TableName: T.imagen, Item: imagen } });
@@ -775,7 +785,7 @@ async function enrutar({ metodo, partes, q, b, cabeceras, baseUrl }) {
     case "GET /imagenes/:id":
       return obtenerImagen(id);
     case "DELETE /imagenes/:id": {
-      const usuario = await actor();
+      const usuario = await arrendador();
       const imagen = await obtenerO404(T.imagen, id, "Imagen");
       await cambiarImagen(imagen.id_habitacion, usuario, { Delete: { TableName: T.imagen, Key: { id } } });
       return respuesta(200, { id });

@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.collectLatest
 fun AppScaffold(
     navHostController: NavHostController,
     eventBus: UiEventBus,
+    puedePublicar: Boolean,
     navegar: (BottomNavItem) -> Unit,
     content: @Composable (PaddingValues) -> Unit
 ) {
@@ -60,7 +61,7 @@ fun AppScaffold(
             }
         },
         bottomBar = {
-            if (conBarras && ruta !in RutasNav.sinBarraInferior) AppBottomBar(ruta, navegar)
+            if (conBarras && ruta !in RutasNav.sinBarraInferior) AppBottomBar(ruta, puedePublicar, navegar)
         },
         content = content
     )

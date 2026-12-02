@@ -1,0 +1,183 @@
+GUÍA DE ESTUDIO DE CUARTOYA
+===========================
+
+La forma más fácil de entender CuartoYa es seguir una habitación desde que el arrendador la publica hasta que el estudiante la encuentra en el mapa, la guarda y deja una reseña. Ese recorrido conecta la interfaz de Android, las reglas del proyecto y los servicios de AWS.
+
+Pantalla en Compose → ViewModel → Caso de uso → Repositorio → Retrofit
+                                                                  ↓
+                                                          API Gateway
+                                                                  ↓
+                                                               Lambda
+                                                              ↙      ↘
+                                                        DynamoDB      S3
+
+La guía describe el código actual de CuartoYa-AWS. Para el despliegue, distingue lo que define la plantilla del proyecto de lo que puedes ver en tu Learner Lab.
+
+
+1. CÓMO ESTÁ ORGANIZADO EL PROYECTO
+----------------------------------
+
+CuartoYa es el proyecto que abres en Android Studio.
+CuartoYa
+
+CuartoYa-Backend contiene la API en Node.js, la plantilla de AWS y las pruebas HTTP.
+CuartoYa-Backend
+
+Dentro del módulo app, esta es la estructura que conviene aprender:
+
+- presentation/screens dibuja las pantallas y maneja su estado. InicioScreen muestra el catálogo. InicioViewModel pide los datos y actualiza InicioUiState.
+- presentation/navigation decide qué pantalla abrir y qué argumentos pasarle. La ficha, por ejemplo, recibe el id de una habitación.
+- domain/model define los objetos con los que trabaja la app, como Habitacion, Favorito, Resena y Coordenadas.
+- domain/usecase encapsula una acción o regla de la aplicación. AlternarFavoritoUseCase decide si corresponde agregar o quitar.
+- domain/repository define qué operaciones puede pedir el dominio. data/repository implementa cómo se obtienen o guardan los datos. Ejemplo: FavoritoRepository y FavoritoRepositoryImpl.
+- data/remote/api declara las llamadas HTTP y data/remote/dto define la forma de los datos que viajan en JSON. FavoritoApiService define POST /favoritos. Un DTO traduce id_habitacion a idHabitacion en Kotlin.
+- data/local mantiene información del lado del dispositivo. SesionManager guarda la sesión. FiltrosManager comparte los filtros activos entre pantallas.
+- di/NetworkModule.kt configura las dependencias de red y conecta las interfaces con sus implementaciones. Hilt entrega el repositorio a los casos de uso. Retrofit genera los servicios HTTP a partir de sus interfaces.
+
+Al iniciar, MainActivity consulta la sesión guardada y decide si abre Inicio o Login. Cada ViewModel expone su estado mediante StateFlow. Cuando una petición trae datos, el ViewModel actualiza ese estado y Compose redibuja lo que cambió.
+
+Sobre el ejemplo del docente. Ambos proyectos usan un NetworkModule con Hilt, OkHttp, Retrofit y servicios de API. El docente configura dos instancias de Retrofit porque Libros y Géneros tienen URLs base distintas. En CuartoYa, usuarios, habitaciones, favoritos y reseñas comparten una URL base, así que sus servicios reutilizan una instancia.
+
+Referencias
+- CuartoYa/app/src/main/java/com/example/cuartoya/MainActivity.kt (línea 42)
+- CuartoYa/app/src/main/java/com/example/cuartoya/di/NetworkModule.kt (línea 38)
+- Documentación de Hilt: https://developer.android.com/training/dependency-injection/hilt-android
+
+
+2. QUÉ SE HIZO EN AWS Y CÓMO LLEGA UNA PETICIÓN
+---------------------------------------------
+
+- API Gateway ofrece la URL HTTPS. Recibe la petición de Android y la entrega a Lambda.
+- Lambda ejecuta index.handler en Node.js. Lee el método, la ruta y el cuerpo JSON, aplica las reglas del proyecto y devuelve una respuesta HTTP.
+- DynamoDB guarda los registros compartidos. La plantilla define diez tablas para usuarios, habitaciones, imágenes asociadas, características, relación habitación-característica, favoritos, conversaciones, mensajes, visitas y reseñas.
+- S3 guarda los archivos de imagen en un bucket privado. DynamoDB guarda la relación entre la foto y la habitación.
+- El rol de IAM le da a Lambda permisos para acceder a sus recursos. CloudWatch permite revisar las ejecuciones y los errores.
+
+La plantilla usa AWS SAM. sam build prepara el código de Lambda y sus dependencias. sam deploy usa CloudFormation para crear o actualizar los recursos declarados en template.yaml. La plantilla define la etapa dev y devuelve ApiBaseUrl. Android toma CUARTOYA_API_BASE_URL al compilar y la guarda en BuildConfig.API_BASE_URL, que luego usa Retrofit. Si configuraste la API manualmente en el laboratorio, para el APK manda la Invoke URL de ese despliegue.
+
+¿Por qué puedes tener muchos endpoints con una sola Lambda? La plantilla conecta ANY / y ANY /{proxy+} a la misma función. Una petición GET /habitaciones entra por la ruta genérica. Después, enrutar() en index.mjs reconoce la combinación de método y ruta y ejecuta listarHabitaciones(). POST /habitaciones llega a la misma Lambda, pero ejecuta la lógica de publicación. Las rutas de aplicación se distinguen en el código.
+
+Cómo se relacionan las tablas. Cada tabla de la plantilla tiene una clave de partición id de tipo String. Una habitación lleva id_usuario para identificar a su propietario. Un favorito lleva id_usuario e id_habitacion. Una reseña lleva esos mismos identificadores más su calificación y comentario. Lambda combina los registros cuando necesita devolver una ficha con fotos, características y promedio.
+
+Referencias
+- CuartoYa-Backend/template.yaml (línea 20)
+- CuartoYa-Backend/README.md (línea 18)
+- CuartoYa-Backend/index.mjs (enrutador, línea 684)
+- AWS SAM: https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/what-is-sam.html
+- Rutas de API Gateway: https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-develop-routes.html
+- Estructura de DynamoDB: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.CoreComponents.html
+
+
+3. EL MAPA, DESDE EL PIN HASTA «VER RUTA»
+---------------------------------------
+
+En CuartoYa intervienen tres servicios con responsabilidades distintas:
+
+- AWS entrega las habitaciones con precio, dirección y coordenadas.
+- OpenStreetMap sirve las imágenes del fondo. osmdroid las dibuja dentro de Android y coloca los marcadores que genera CuartoYa.
+- Google Maps recibe las coordenadas del destino al pulsar Ver ruta y calcula las indicaciones.
+
+Cómo se guarda la ubicación
+
+1. El arrendador escribe una dirección y abre Toca el mapa para marcar el cuarto.
+2. MapaOsm convierte el toque en latitud y longitud. El diálogo mueve el pin Aquí. Al pulsar Guardar punto, las coordenadas pasan al estado del formulario.
+3. Al publicar, Ubicacion.armar() junta la dirección con las coordenadas en un campo llamado ubicacion. Un registro de demostración usa San Miguel, Lima (referencial)|-12.078000,-77.089000.
+4. Lambda separa esos datos y comprueba con peru.geojson si el punto cae dentro del contorno de Perú. Si la ubicación es válida y se cumplen las demás reglas, guarda el anuncio. Más tarde, Android vuelve a separar el campo para mostrar la dirección y dibujar el marcador.
+
+Cómo aparecen los cuartos en el mapa
+
+MapaViewModel pide las habitaciones disponibles y aplica los filtros compartidos con Inicio. MapaScreen convierte cada habitación visible en un PuntoMapa con su identificador, coordenadas y precio en soles. Cuando tocas el marcador, el ViewModel guarda el ID seleccionado y la pantalla muestra una tarjeta con el cuarto, su precio y acciones como Ver detalles. El botón para centrar el mapa vuelve al campus de referencia configurado en el código.
+
+MapaOsm es un componente reutilizable. Integra el MapView de osmdroid en Compose mediante AndroidView. La pantalla de mapa lo usa para explorar, la ficha lo usa como vista previa y el formulario lo usa para capturar un punto. El fondo se carga por teselas, imágenes pequeñas que corresponden a una zona y un nivel de zoom.
+
+Qué se corrigió en el mapa y cómo se abre la ruta
+
+El 403 que aparecía pintado dentro del mapa venía del servidor de teselas de OpenStreetMap. CuartoYaApplication ahora identifica la aplicación con un User-Agent propio. También se cambió la clave de caché de la fuente de teselas para evitar reutilizar las imágenes del bloqueo. El mapa incluye la atribución de OpenStreetMap.
+
+Ver ruta se implementa en DetalleScreen. Construye una URL con api=1 y destination=latitud,longitud, y envía un Intent.ACTION_VIEW. Android abre Google Maps o el navegador para mostrar las indicaciones. Este mecanismo funciona sin una clave de Google Maps Platform.
+
+Referencias
+- CuartoYa/app/src/main/java/com/example/cuartoya/presentation/screens/publicar/FormularioScreen.kt (línea 174)
+- CuartoYa/app/src/main/java/com/example/cuartoya/domain/model/Ubicacion.kt (línea 5)
+- CuartoYa-Backend/index.mjs (validación de ubicación, línea 265)
+- CuartoYa/app/src/main/java/com/example/cuartoya/presentation/screens/mapa/MapaViewModel.kt (línea 38)
+- CuartoYa/app/src/main/java/com/example/cuartoya/presentation/screens/mapa/MapaScreen.kt (línea 65)
+- CuartoYa/app/src/main/java/com/example/cuartoya/presentation/common/MapaOsm.kt (línea 43)
+- CuartoYa/app/src/main/java/com/example/cuartoya/CuartoYaApplication.kt (línea 9)
+- CuartoYa/app/src/main/java/com/example/cuartoya/presentation/screens/detalle/DetalleScreen.kt (línea 165)
+- Vistas Android en Compose: https://developer.android.com/develop/ui/compose/migrate/interoperability-apis/views-in-compose
+- Política de uso de teselas: https://operations.osmfoundation.org/policies/tiles/
+- Google Maps URLs: https://developers.google.com/maps/documentation/urls/get-started
+
+
+4. FAVORITOS, QUÉ PASA AL TOCAR EL CORAZÓN
+---------------------------------------
+
+1. El ViewModel sabe si el cuarto está guardado porque consultó los favoritos de la sesión.
+2. AlternarFavoritoUseCase elige la operación. Usa POST /favoritos para agregar y DELETE /favoritos para quitar.
+3. Lambda valida la sesión y asocia la operación a esa cuenta. Al agregar, guarda la relación usuario + habitación. Usa un ID derivado de ese par y una escritura condicional. Si la relación ya existe, devuelve la existente.
+4. Después de una respuesta exitosa, el ViewModel actualiza el corazón. Al volver a Favoritos, la app consulta GET /usuarios/{id}/favoritos. Lambda devuelve los registros de esa cuenta con los datos de las habitaciones que siguen disponibles.
+
+El icono pertenece al estado de la pantalla y el favorito persistente pertenece a la cuenta en DynamoDB. Esa es la explicación de por qué puede reaparecer al cerrar y abrir la app.
+
+Referencias
+- CuartoYa/app/src/main/java/com/example/cuartoya/domain/usecase/AlternarFavoritoUseCase.kt
+- CuartoYa-Backend/index.mjs (guardado de favoritos, línea 525)
+
+
+5. RESEÑAS, ESTRELLAS Y PROMEDIO
+------------------------------
+
+En la ficha, Reseñas hace un GET /habitaciones/{id}/resenas. Para enviar una nueva, DetalleViewModel llama a CrearResenaUseCase y el repositorio envía POST /resenas. Lambda comprueba la sesión, la disponibilidad del anuncio y que la calificación sea un entero del 1 al 5. Después guarda la calificación, el comentario, la fecha y los IDs del autor y la habitación.
+
+Cuando alguien vuelve a pedir la ficha, Lambda reúne las reseñas de ese cuarto, calcula el promedio y devuelve calificacion_promedio y total_resenas. Con 5 y 4 estrellas, devuelve 4,5 y 2 reseñas. Tras publicar, el ViewModel vuelve a cargar la lista y la ficha para actualizar ambos datos.
+
+La ficha oculta el botón en el anuncio propio y cuando detecta una reseña anterior de la cuenta. La regla de una reseña por cuenta y habitación todavía queda por aplicar en Lambda.
+
+Referencias
+- CuartoYa/app/src/main/java/com/example/cuartoya/presentation/screens/detalle/DetalleViewModel.kt (línea 117)
+- CuartoYa/app/src/main/java/com/example/cuartoya/presentation/screens/detalle/DetalleScreen.kt (línea 215)
+- CuartoYa-Backend/index.mjs (cálculo del promedio, línea 291; registro de la reseña, línea 562)
+
+
+6. LAS DEMÁS FUNCIONES QUE CONVIENE DOMINAR
+-----------------------------------------
+
+Registro, sesión y roles
+En el registro se elige estudiante o arrendador. Lambda guarda un hash de la contraseña y emite un token firmado que dura 24 horas. Android conserva la sesión y OkHttp adjunta Authorization: Bearer …. La interfaz muestra Publicar al arrendador y Lambda verifica el rol y la propiedad del anuncio antes de autorizar cambios.
+
+Búsqueda y filtros
+La app descarga el catálogo disponible. FiltrarHabitacionesUseCase compara palabras del texto, normaliza mayúsculas y tildes, aplica el rango de precio y exige los servicios seleccionados. Puede ordenar por fecha, precio o calificación. La API también acepta filtros como precio_max para pruebas HTTP.
+
+Publicaciones y fotos
+El formulario indica qué dato falta para habilitar Publicar. POST /habitaciones crea, PUT edita y PATCH cambia el estado. Las fotos son opcionales. Android prepara la imagen como JPEG y Lambda la escribe en S3. Al abrirla, la API genera una URL temporal de descarga.
+
+Mensajes
+Contactar abre una conversación asociada al anuncio. Lambda verifica quién participa. En la pantalla del chat, Android consulta nuevos mensajes cada cinco segundos.
+
+Visitas
+La solicitud se crea como pendiente. El arrendador propietario puede confirmarla. La cuenta solicitante y el propietario pueden cancelarla. El backend valida el formato de fecha y hora. La validación de que el horario sea futuro queda pendiente.
+
+Para seguir estas funciones por código, empieza por InicioViewModel o DetalleViewModel, abre el caso de uso que invocan y luego busca el endpoint correspondiente en el backend.
+
+Referencias
+- CuartoYa/app/src/main/java/com/example/cuartoya/domain/usecase/FiltrarHabitacionesUseCase.kt
+- CuartoYa-Backend/index.mjs (rutas y permisos, línea 684)
+- URLs temporales de S3: https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-presigned-url.html
+
+
+7. CÓMO ESTUDIARLO CON TU PROPIA APP
+----------------------------------
+
+1. Empieza por una petición. Ejecuta GET /health y después GET /habitaciones?precio_max=700. La primera comprueba que la API responde. La segunda también permite ver cómo se devuelve un catálogo filtrado. Busca ambas rutas en index.mjs.
+2. Sigue una habitación de punta a punta. Publica un anuncio de prueba como arrendador con un pin en Lima. Busca su id y su ubicacion en DynamoDB. Cambia a estudiante, encuentra el anuncio en el mapa, abre la ficha y pulsa Ver ruta. Intenta explicar qué dato pasa de una pantalla a la siguiente.
+3. Practica persistencia. Guarda el anuncio en favoritos, vuelve a abrir la app con la misma cuenta y busca la relación en DynamoDB. Luego quítalo y verifica que desaparezca de la lista.
+4. Practica una operación que cambia la ficha. Envía una reseña de prueba. Compara la lista de reseñas con el promedio que devuelve la ficha. Explica dónde se calcula cada valor.
+5. Ubica el origen de un error. Si el botón está gris, revisa FormUiState. Si la API devuelve 401, revisa la sesión. Si devuelve 403 al publicar, revisa el rol. Si aparece un 403 dibujado en el fondo del mapa, revisa la carga de teselas de OpenStreetMap.
+
+Para la sustentación, intenta explicar el recorrido sin leer código y luego señalar dónde ocurre cada paso. Una explicación breve sería:
+
+«El arrendador marca un punto y publica el anuncio. Lambda valida las coordenadas y guarda la habitación en DynamoDB. Android consulta ese catálogo, aplica los filtros y coloca un marcador sobre el mapa de OpenStreetMap. Si el estudiante pulsa Ver ruta, CuartoYa le envía a Google Maps las coordenadas del destino».
+
+Referencia
+- CuartoYa-Backend/pruebas.http (línea 17)

@@ -45,7 +45,6 @@ class UsuarioRepositoryImpl @Inject constructor(
             nombre = usuario.nombre.trim(),
             apellidos = usuario.apellidos.trim(),
             telefono = usuario.telefono.trim(),
-            tipoUsuario = usuario.tipoUsuario,
             carrera = usuario.carrera.trim(),
             biografia = usuario.biografia.trim(),
             fotoPerfil = usuario.fotoPerfil
