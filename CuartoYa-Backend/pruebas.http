@@ -1,0 +1,204 @@
+@base = https://REEMPLAZAR.execute-api.us-east-1.amazonaws.com/dev
+@correo = cuartoya.demo@example.test
+@clave = CambiaEstaClaveSoloParaPruebas123
+@token = COPIAR_DATA_TOKEN
+@usuario = COPIAR_DATA_ID
+@correoEstudiante = estudiante.cuartoya@example.test
+@tokenEstudiante = COPIAR_TOKEN_DE_LA_SEGUNDA_CUENTA
+@demo = demo-hab-san-miguel
+@propia = COPIAR_ID_DE_LA_HABITACION_CREADA
+@conversacion = COPIAR_ID_CONVERSACION
+@visita = COPIAR_ID_VISITA
+@fechaVisita = 2030-11-20
+@jpegBase64 = COPIAR_JPEG_CODIFICADO
+@urlFoto = COPIAR_DATA_URL_IMAGEN
+
+### Estado
+GET {{base}}/health
+
+### Catálogo
+GET {{base}}/habitaciones
+
+### Filtrar por presupuesto
+GET {{base}}/habitaciones?precio_max=700
+
+### Detalle del anuncio de demostración
+GET {{base}}/habitaciones/{{demo}}
+
+### Servicios
+GET {{base}}/caracteristicas
+
+### Registrar cuenta
+POST {{base}}/usuarios/registro
+Content-Type: application/json
+
+{
+  "nombre": "Andrea",
+  "apellidos": "Prueba",
+  "correo": "{{correo}}",
+  "password": "{{clave}}",
+  "tipo_usuario": "arrendador"
+}
+
+### Entrar y copiar data.token y data.id
+POST {{base}}/usuarios/login
+Content-Type: application/json
+
+{
+  "correo": "{{correo}}",
+  "password": "{{clave}}"
+}
+
+### Publicar y copiar data.id en propia
+POST {{base}}/habitaciones
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "titulo": "Habitación de prueba en San Miguel",
+  "descripcion": "Cuarto de demostración para revisar el flujo del catálogo.",
+  "precio": 650,
+  "ubicacion": "San Miguel, Lima (referencial)|-12.078000,-77.089000",
+  "caracteristicas": ["car-wifi"]
+}
+
+### Consultar el perfil de la cuenta
+GET {{base}}/usuarios/{{usuario}}
+Authorization: Bearer {{token}}
+
+### Subir una foto y copiar data.url_imagen en urlFoto
+POST {{base}}/imagenes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "imagenBase64": "{{jpegBase64}}"
+}
+
+### Abrir la foto
+GET {{urlFoto}}
+
+### Asignar la foto al anuncio propio
+POST {{base}}/habitaciones/{{propia}}/imagenes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "url_imagen": "{{urlFoto}}"
+}
+
+### Ver las fotos del anuncio
+GET {{base}}/habitaciones/{{propia}}/imagenes
+
+### Actualizar precio
+PUT {{base}}/habitaciones/{{propia}}
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "precio": 700
+}
+
+### Guardar favorito
+POST {{base}}/favoritos
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "id_habitacion": "{{demo}}"
+}
+
+### Consultar favoritos
+GET {{base}}/usuarios/{{usuario}}/favoritos
+Authorization: Bearer {{token}}
+
+### Quitar el anuncio de favoritos
+DELETE {{base}}/favoritos?id_habitacion={{demo}}
+Authorization: Bearer {{token}}
+
+### Registrar una segunda cuenta y copiar data.token en tokenEstudiante
+POST {{base}}/usuarios/registro
+Content-Type: application/json
+
+{
+  "nombre": "María",
+  "apellidos": "Prueba",
+  "correo": "{{correoEstudiante}}",
+  "password": "{{clave}}",
+  "tipo_usuario": "estudiante"
+}
+
+### Abrir una conversación sobre el anuncio y copiar data.id en conversacion
+POST {{base}}/conversaciones
+Authorization: Bearer {{tokenEstudiante}}
+Content-Type: application/json
+
+{
+  "id_habitacion": "{{propia}}"
+}
+
+### Enviar un mensaje como estudiante
+POST {{base}}/conversaciones/{{conversacion}}/mensajes
+Authorization: Bearer {{tokenEstudiante}}
+Content-Type: application/json
+
+{
+  "contenido": "Hola, ¿la habitación sigue disponible?"
+}
+
+### Leer los mensajes como arrendador
+GET {{base}}/conversaciones/{{conversacion}}/mensajes
+Authorization: Bearer {{token}}
+
+### Solicitar visita como estudiante y copiar data.id en visita
+POST {{base}}/visitas
+Authorization: Bearer {{tokenEstudiante}}
+Content-Type: application/json
+
+{
+  "id_habitacion": "{{propia}}",
+  "fecha_visita": "{{fechaVisita}}",
+  "hora_visita": "10:00"
+}
+
+### Confirmar la visita como arrendador
+PATCH {{base}}/visitas/{{visita}}/estado
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "estado": "confirmada"
+}
+
+### Enviar una reseña como estudiante
+POST {{base}}/resenas
+Authorization: Bearer {{tokenEstudiante}}
+Content-Type: application/json
+
+{
+  "id_habitacion": "{{propia}}",
+  "calificacion": 5,
+  "comentario": "Reseña ficticia para la prueba."
+}
+
+### Consultar reseñas
+GET {{base}}/habitaciones/{{propia}}/resenas
+
+### Publicar sin sesión debe devolver 401
+POST {{base}}/habitaciones
+Content-Type: application/json
+
+{}
+
+### Pausar publicación propia
+PATCH {{base}}/habitaciones/{{propia}}/estado
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "estado": "pausada"
+}
+
+### Eliminar solo la publicación de prueba propia
+DELETE {{base}}/habitaciones/{{propia}}
+Authorization: Bearer {{token}}
